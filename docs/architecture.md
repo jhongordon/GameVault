@@ -129,41 +129,42 @@ Migrations are versioned SQL files under `src-tauri/migrations/`, applied in ord
 
 Use database constraints for durable invariants: primary and foreign keys, uniqueness, non-null requirements, and checks such as ratings from 1 through 10. Index foreign keys and frequently filtered or sorted columns when query patterns are established. Enable foreign-key enforcement for each SQLite connection.
 
+The database enforces the canonical UTC ISO 8601 timestamp form `YYYY-MM-DDTHH:MM:SSZ` at whole-second precision through SQLite `strftime` checks. When timestamp-writing functionality is implemented, Rust must strictly parse timestamp input, validate UTC, and serialize it in this canonical form. No Rust timestamp-writing implementation is currently part of the schema work. The initial schema uses SQLx migration `0001_initial_schema.sql` and creates the six approved domain tables.
+
 ## 6. Core domain entities and relationships
 
-The initial model distinguishes catalog facts from the user's personal relationship to a game.
+The initial model distinguishes catalog facts from the local user's personal relationship to a game.
 
 ### `games`
 
-General metadata for a game: internal ID, title, description, release date, and other normalized catalog fields. It does not hold personal status, rating, or playtime. Metadata can be incomplete or updated from providers.
+General metadata for one trackable product: required title and optional platform, edition, developer, publisher, release date, description, and cover image URL. Platform and edition variants are separate game records. Titles are not unique. This table does not hold personal status, wishlist membership, rating, or playtime. Metadata can be incomplete or updated from providers.
 
 ### `library_entries`
 
-A single local user's relationship to a game: ID, `game_id`, status, date added, optional personal rating (integer 1–10), and other user-owned fields. In v1, a unique constraint on `game_id` ensures at most one library entry for each game. There is no profile table or user ID in the initial schema. If multi-profile support is added later, a migration can introduce profiles/ownership and replace the global uniqueness rule with a uniqueness rule scoped to a profile. Status should be represented by a constrained set of values, with the initial exact set agreed before implementation.
+A single local user's relationship to a game: `game_id`, independent `is_wishlisted` Boolean, ownership status (`unknown`, `owned`, or `not_owned`), progress status (`backlog`, `playing`, `on_hold`, `completed`, or `dropped`), optional personal rating (integer 1-10), notes, and timestamps. A unique constraint on `game_id` ensures at most one library entry per game. There is no profile table or user ID in v1. Deleting a library entry also deletes its play-session history; future application functionality must request user confirmation before performing that deletion.
 
 ### `play_sessions`
 
-Individual play records linked to a `library_entry`: session ID, start timestamp, optional end timestamp, and a duration representation or derivation. These records are the source of truth for session-based playtime statistics. Validate that end time does not precede start time. How active sessions, manual corrections, and duration rounding work remains to be specified before the session UI is implemented.
+Individual play records linked to a `library_entry`, with start timestamp, optional end timestamp, integer duration seconds, and `tracked` or `manual` duration source. Unfinished sessions have no end or duration and use the tracked source; finished sessions require both end and duration. End time cannot precede start time, durations cannot be negative, and a unique partial index permits at most one unfinished session across the application. Session durations are the source for playtime totals.
 
-### `collections` and `collection_items`
+### `collections` and `collection_games`
 
-Named user collections and a join table linking collections to library entries. The join table allows a game to appear in multiple collections. If collections should contain catalog games not yet in the library, that relationship should be reconsidered before schema implementation.
+Named user collections and a join table linking collections directly to games. Collections can include games regardless of ownership or library membership, and a game can appear in multiple collections. Collection names use SQLite `NOCASE` uniqueness.
 
-### `external_game_ids` (or equivalent provider-link table)
+### `external_ids`
 
-Provider name and external identifier linked to a GameVault `games` record. A uniqueness rule on `(provider, external_id)` prevents duplicate mappings. Provider-specific payloads should not define the core game model; store only fields needed for lookup, provenance, or sync decisions.
+Provider name and text external identifier linked to a GameVault `games` record. A primary key on `(provider, external_id)` prevents duplicate mappings. Provider-specific payloads do not define the core game model.
 
 Relationship overview:
 
 ```text
-games 1 ─── 0..1 library_entries 1 ─── * play_sessions
-                              │
-                              └── * collection_items * ─── 1 collections
-
-games 1 ─── * external_game_ids
+games 1 --- 0..1 library_entries 1 --- * play_sessions
+  |
+  +--- * collection_games * --- 1 collections
+  +--- * external_ids
 ```
 
-Statistics such as total playtime should be derived from valid play sessions rather than stored as a second independent total that could drift. If performance later requires cached aggregates, they should be treated as rebuildable projections.
+Statistics such as total playtime are derived from valid play sessions rather than stored as a second independent total that could drift. If performance later requires cached aggregates, they should be treated as rebuildable projections.
 
 ## 7. Tauri IPC communication conventions
 
@@ -215,23 +216,18 @@ Testing should follow the same boundaries as the architecture.
 
 ## 11. Implementation roadmap
 
-1. **Confirm domain details:** Agree on library statuses, collection membership rules, active-session handling, and whether manual session edits are supported.
+1. **Completed — SQLite foundation and initial schema:** Configure the SQLx pool and embedded migration startup, then create and verify the six-table schema in `0001_initial_schema.sql`.
 2. **Establish module and IPC conventions:** Create the app shell/feature boundaries and Rust command/service/domain boundaries while preserving the existing Tauri, React, TypeScript, and Vite setup. Add compatible Specta/Tauri Specta dependencies, configure the runtime command builder, and establish a reproducible binding-generation/check step; keep Rust as the IPC contract source.
-3. **Configure persistence:** Add SQLx/SQLite, app-data connection initialization, migration execution, typed error conversion, and the first schema migration.
-4. **Implement the first vertical slice:** Add and list a game through generated React binding → Tauri command → async service → async repository → SQLite.
-5. **Implement library and backlog workflows:** Add status changes and a 1–10 personal rating with UI and database validation.
-6. **Implement collections:** Add collections and membership operations with transaction and constraint coverage.
-7. **Implement play sessions and statistics:** Record individual sessions, define correction/active-session behavior, and derive playtime and completion statistics.
-8. **Add one external adapter:** Select a provider and define credential, sync, attribution, and conflict policies before implementation.
-9. **Add recommendations:** Begin with understandable rules over local user data and consider more complex approaches only when data and product needs justify them.
-
+3. **Implement the first vertical slice:** Add and list a game through generated React binding to Tauri command to async service to async repository to SQLite.
+4. **Implement library and backlog workflows:** Add status changes and a 1-10 personal rating with UI and database validation.
+5. **Implement collections:** Add collections and membership operations with transaction and constraint coverage.
+6. **Implement play sessions and statistics:** Record individual sessions, implement the approved session rules, and derive playtime and completion statistics.
+7. **Add one external adapter:** Select a provider and define credential, sync, attribution, and conflict policies before implementation.
+8. **Add recommendations:** Begin with understandable rules over local user data and consider more complex approaches only when data and product needs justify them.
 ## Decisions still requiring approval
 
 The following are not fixed by the confirmed architectural choices and should be agreed before the affected feature is implemented:
 
-- Exact library status values and allowed status transitions.
-- Whether collections only contain library entries, and how deleting a game or collection affects session and membership history.
-- Play-session behavior for currently active sessions, automatic tracking, manual duration entry/editing, overlapping sessions, and rounding.
 - External providers, Steam authentication method, credential storage, sync direction/frequency, conflict handling, and metadata attribution.
 - Backup/export and database recovery expectations.
 
