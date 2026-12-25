@@ -9,7 +9,7 @@ export function DashboardPage() {
       <header className="dashboard-header">
         <div>
           <p className="page-eyebrow">YOUR PERSONAL GAME LIBRARY</p>
-          <h1>Welcome back, player.</h1>
+          <h1 data-route-heading tabIndex={-1}>Welcome back, player.</h1>
           <p className="page-subtitle">A little progress, a lot of worlds left to explore.</p>
         </div>
         <div className="header-status" aria-label="Static dashboard preview using mock data">
