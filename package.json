@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "bindings:generate": "cargo test --manifest-path src-tauri/Cargo.toml --lib export_typescript_bindings",
+    "bindings:check": "node scripts/check-bindings.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },
