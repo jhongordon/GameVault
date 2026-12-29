@@ -3,6 +3,8 @@ mod commands;
 mod database;
 pub mod domain;
 pub mod errors;
+mod repositories;
+mod services;
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -10,22 +12,17 @@ fn greet(name: &str) -> String {
 }
 
 fn ipc_builder() -> tauri_specta::Builder<tauri::Wry> {
+    use commands::library::{library_add_manual, library_list, library_remove, library_update};
     use tauri_specta::{Builder, collect_commands};
 
     Builder::new()
-        .commands(collect_commands![greet])
-        .typ::<commands::library::CreateGameRequest>()
-        .typ::<commands::library::CreateLibraryEntryRequest>()
-        .typ::<commands::library::UpdateLibraryEntryRequest>()
-        .typ::<commands::library::LibraryListRequest>()
-        .typ::<commands::library::RemoveLibraryEntryRequest>()
-        .typ::<commands::library::LibraryItemDto>()
-        .typ::<commands::library::LibraryListResponse>()
-        .typ::<commands::library::LibrarySort>()
-        .typ::<domain::library_entry::LibraryStatus>()
-        .typ::<domain::library_entry::OwnershipStatus>()
-        .typ::<errors::IpcError>()
-        .typ::<errors::IpcErrorCode>()
+        .commands(collect_commands![
+            greet,
+            library_list,
+            library_add_manual,
+            library_update,
+            library_remove
+        ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 

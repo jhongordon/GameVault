@@ -125,6 +125,8 @@ Database-backed Tauri commands, application services, and repository operations 
 
 Repositories use parameterized SQLx queries. Services use transactions for workflows that must update related rows atomically. A database error is logged with technical context in Rust and translated to an appropriate safe IPC error; raw SQL details are not shown to users.
 
+Title search and case-insensitive title ordering use SQLite's built-in `NOCASE` collation. SQLite's default `NOCASE` behavior is ASCII-oriented and does not provide full Unicode case folding, so international titles may not match or order case-insensitively as users expect. Revisit Unicode-aware search only when its behavior and implementation approach are approved; do not add custom collations or search dependencies implicitly.
+
 Migrations are versioned SQL files under `src-tauri/migrations/`, applied in order by SQLx. Applied migrations are treated as immutable: later schema changes add a new migration rather than editing an old one. Startup should fail clearly if a migration cannot be applied, rather than silently running with an unknown schema. Migration tests should verify both a fresh database and upgrades from prior schema versions.
 
 Use database constraints for durable invariants: primary and foreign keys, uniqueness, non-null requirements, and checks such as ratings from 1 through 10. Index foreign keys and frequently filtered or sorted columns when query patterns are established. Enable foreign-key enforcement for each SQLite connection.

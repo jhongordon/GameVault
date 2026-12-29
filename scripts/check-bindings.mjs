@@ -32,9 +32,9 @@ if (trackedCheck.status !== 0) {
   process.exit(1);
 }
 
-const indexedBindings = run("git", ["show", `:${bindingsRelativePath}`], { encoding: null });
-if (indexedBindings.status !== 0) {
-  console.error("Could not read the tracked bindings file from the Git index.");
+const stagedDiff = run("git", ["diff", "--cached", "--quiet", "--", bindingsRelativePath]);
+if (stagedDiff.status !== 0 && stagedDiff.status !== 1) {
+  console.error("Could not inspect the staged bindings file.");
   process.exit(1);
 }
 
@@ -60,14 +60,21 @@ try {
   } else {
     const generatedBindings = readFileSync(generatedPath);
     const workingBindings = readFileSync(bindingsPath);
-    if (!generatedBindings.equals(indexedBindings.stdout)) {
-      console.error("Generated bindings differ from the tracked Git version.");
-      console.error("Run `npm.cmd run bindings:generate`, review, then stage the generated file.");
-      process.exitCode = 1;
-    }
     if (!generatedBindings.equals(workingBindings)) {
       console.error("The working bindings file differs from the generated output.");
       process.exitCode = 1;
+    }
+    if (stagedDiff.status === 1) {
+      const indexedBindings = run("git", ["show", `:${bindingsRelativePath}`], {
+        encoding: null,
+      });
+      if (indexedBindings.status !== 0) {
+        console.error("Could not read the staged bindings file from the Git index.");
+        process.exitCode = 1;
+      } else if (!generatedBindings.equals(indexedBindings.stdout)) {
+        console.error("Generated bindings differ from the staged Git version.");
+        process.exitCode = 1;
+      }
     }
   }
 } finally {

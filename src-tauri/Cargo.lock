@@ -1174,6 +1174,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-opener",
  "tauri-specta",
+ "time",
 ]
 
 [[package]]

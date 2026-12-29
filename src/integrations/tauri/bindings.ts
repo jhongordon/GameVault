@@ -7,6 +7,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	greet: (name: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("greet", { name }, options),
+	libraryList: (request: LibraryListRequest_Deserialize, options?: InvokeOptions) => typedError<LibraryListResponse_Serialize, IpcError>(__TAURI_INVOKE("library_list", { request }, options)),
+	libraryAddManual: (request: CreateLibraryEntryRequest_Deserialize, options?: InvokeOptions) => typedError<LibraryItemDto_Serialize, IpcError>(__TAURI_INVOKE("library_add_manual", { request }, options)),
+	libraryUpdate: (request: UpdateLibraryEntryRequest_Deserialize, options?: InvokeOptions) => typedError<LibraryItemDto_Serialize, IpcError>(__TAURI_INVOKE("library_update", { request }, options)),
+	libraryRemove: (request: RemoveLibraryEntryRequest, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("library_remove", { request }, options)),
 };
 
 /** Built-in Tauri events */
@@ -72,18 +76,18 @@ export type CreateLibraryEntryRequest = CreateLibraryEntryRequest_Serialize | Cr
 
 export type CreateLibraryEntryRequest_Deserialize = {
 	game: CreateGameRequest_Deserialize,
-	ownershipStatus: OwnershipStatus,
-	status: LibraryStatus,
-	isWishlisted: boolean,
+	ownershipStatus?: OwnershipStatus | null,
+	status?: LibraryStatus | null,
+	isWishlisted?: boolean | null,
 	rating?: number | null,
 	notes?: string | null,
 };
 
 export type CreateLibraryEntryRequest_Serialize = {
 	game: CreateGameRequest_Serialize,
-	ownershipStatus: OwnershipStatus,
-	status: LibraryStatus,
-	isWishlisted: boolean,
+	ownershipStatus: OwnershipStatus | null,
+	status: LibraryStatus | null,
+	isWishlisted: boolean | null,
 	rating: number | null,
 	notes: string | null,
 };
@@ -206,6 +210,15 @@ export type UpdateLibraryEntryRequest_Serialize = {
 };
 
 /* Tauri Specta runtime */
+async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
+    try {
+        return { status: "ok", data: await result };
+    } catch (e) {
+        if (e instanceof Error) throw e;
+        return { status: "error", error: e as any };
+    }
+}
+
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
 
 type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
